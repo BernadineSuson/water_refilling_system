@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 $navigationItems = [
     ['key' => 'dashboard', 'label' => 'Dashboard', 'path' => 'admin/dashboard.php', 'icon' => 'DB'],
+    ['key' => 'users', 'label' => 'User Management', 'path' => 'modules/users/index.php', 'icon' => 'US'],
     ['key' => 'customers', 'label' => 'Customers', 'path' => 'modules/customers/index.php', 'icon' => 'CU'],
     ['key' => 'delivery-zones', 'label' => 'Delivery Zones', 'path' => 'modules/delivery-zones/index.php', 'icon' => 'DZ'],
     ['key' => 'products', 'label' => 'Products', 'path' => 'modules/products/index.php', 'icon' => 'PR'],

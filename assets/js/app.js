@@ -59,4 +59,32 @@ document.addEventListener('DOMContentLoaded', function () {
             sidebarToggle.setAttribute('aria-expanded', 'true');
         }
     });
+
+    var employeeSelect = document.getElementById('user-employee-select');
+    var employeeFields = document.querySelector('[data-new-employee-fields]');
+
+    if (employeeSelect && employeeFields) {
+        var requiredEmployeeFields = employeeFields.querySelectorAll(
+            '[name="employee_first_name"], [name="employee_last_name"]'
+        );
+
+        function updateEmployeeFields() {
+            var createProfile = employeeSelect.value === 'new';
+            employeeFields.hidden = !createProfile;
+            requiredEmployeeFields.forEach(function (field) {
+                field.required = createProfile;
+            });
+        }
+
+        employeeSelect.addEventListener('change', updateEmployeeFields);
+        updateEmployeeFields();
+    }
+
+    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            if (!window.confirm(form.getAttribute('data-confirm'))) {
+                event.preventDefault();
+            }
+        });
+    });
 });

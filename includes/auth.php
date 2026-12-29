@@ -78,8 +78,38 @@ function require_role(string $roleName): void
         exit;
     }
 
-    if (($user['role_name'] ?? null) !== $roleName) {
-        redirect_to_role_dashboard((string) ($user['role_name'] ?? ''));
+    global $pdo;
+    require_once __DIR__ . '/../config/database.php';
+
+    $statement = $pdo->prepare(
+        'SELECT u.user_id, u.role_id, u.username, u.account_status, r.role_name,
+                COALESCE(NULLIF(TRIM(CONCAT_WS(\' \', e.first_name, e.last_name)), \'\'), u.username) AS display_name
+         FROM users u
+         INNER JOIN roles r ON r.role_id = u.role_id
+         LEFT JOIN employees e ON e.employee_id = u.employee_id
+         WHERE u.user_id = :user_id
+         LIMIT 1'
+    );
+    $statement->execute(['user_id' => (int) ($user['user_id'] ?? 0)]);
+    $account = $statement->fetch();
+
+    if ($account === false || $account['account_status'] !== 'Active') {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        header('Location: ' . app_base_url('auth/login.php'));
+        exit;
+    }
+
+    $_SESSION['user'] = [
+        'user_id' => (int) $account['user_id'],
+        'username' => $account['username'],
+        'display_name' => $account['display_name'],
+        'role_id' => (int) $account['role_id'],
+        'role_name' => $account['role_name'],
+    ];
+
+    if ($account['role_name'] !== $roleName) {
+        redirect_to_role_dashboard($account['role_name']);
     }
 }
 
