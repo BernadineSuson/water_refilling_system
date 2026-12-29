@@ -69,8 +69,19 @@ function redirect_to_role_dashboard(string $roleName): void
     exit;
 }
 
-function require_role(string $roleName): void
+function require_any_role(array $roleNames): void
 {
+    $allowedRoles = array_values(array_unique(array_filter(
+        $roleNames,
+        static function ($roleName): bool {
+            return is_string($roleName) && $roleName !== '';
+        }
+    )));
+    if ($allowedRoles === []) {
+        http_response_code(403);
+        exit('No roles are authorized for this page.');
+    }
+
     $user = current_user();
 
     if ($user === null) {
@@ -108,9 +119,14 @@ function require_role(string $roleName): void
         'role_name' => $account['role_name'],
     ];
 
-    if ($account['role_name'] !== $roleName) {
+    if (!in_array($account['role_name'], $allowedRoles, true)) {
         redirect_to_role_dashboard($account['role_name']);
     }
+}
+
+function require_role(string $roleName): void
+{
+    require_any_role([$roleName]);
 }
 
 function csrf_token(): string
