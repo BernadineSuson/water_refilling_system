@@ -27,9 +27,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $statement = $pdo->prepare(
-                'SELECT users.user_id, users.username, users.password_hash, users.role_id, roles.role_name
+                'SELECT users.user_id, users.username, users.password_hash, users.role_id, roles.role_name,
+                        COALESCE(NULLIF(TRIM(CONCAT_WS(\' \', employees.first_name, employees.last_name)), \'\'), users.username) AS display_name
                  FROM users
                  INNER JOIN roles ON roles.role_id = users.role_id
+                 LEFT JOIN employees ON employees.employee_id = users.employee_id
                  WHERE users.username = :username
                    AND users.account_status = :account_status
                  LIMIT 1'
@@ -57,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['user'] = [
                     'user_id' => (int) $account['user_id'],
                     'username' => $account['username'],
+                    'display_name' => $account['display_name'],
                     'role_id' => (int) $account['role_id'],
                     'role_name' => $account['role_name'],
                 ];
