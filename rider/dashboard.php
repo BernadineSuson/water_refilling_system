@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_role('Delivery Rider');
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/refill-predictions.php';
 
 $user = current_user();
 $riderId = (int) ($user['user_id'] ?? 0);
@@ -540,6 +541,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     ]);
                     if ($deliveryUpdate->rowCount() !== 1) {
                         throw new DomainException('Delivery status changed. Refresh and try again.');
+                    }
+
+                    if ($deliveryStatus === 'Completed' && $order['customer_id'] !== null) {
+                        refresh_customer_refill_prediction($pdo, (int) $order['customer_id']);
                     }
 
                     $remainingStatement = $pdo->prepare(

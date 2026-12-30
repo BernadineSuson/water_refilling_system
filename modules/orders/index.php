@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/auth.php';
 require_any_role(['Owner/Admin', 'Station Cashier']);
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/refill-predictions.php';
 
 $containerModes = ['Own Container', 'Swap', 'Borrow', 'Buy New Container', 'Not Applicable'];
 $paymentMethods = ['Cash', 'GCash'];
@@ -605,6 +606,10 @@ if ($requestMethod === 'POST') {
                                 ? $orderForm['reference_number']
                                 : null,
                         ]);
+                    }
+
+                    if ($customerId !== null) {
+                        refresh_customer_refill_prediction($pdo, $customerId);
                     }
 
                     $pdo->commit();

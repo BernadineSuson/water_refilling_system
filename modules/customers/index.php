@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/auth.php';
 require_role('Owner/Admin');
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/refill-predictions.php';
 
 $customerTypes = ['Household', 'Sari-Sari Store', 'Corporate/Office', 'Other'];
 $customerStatuses = ['Active', 'Inactive'];
@@ -40,20 +41,7 @@ function customer_management_input(array $source, string $key): string
 
 function customer_refill_dates(PDO $pdo, int $customerId): array
 {
-    $statement = $pdo->prepare(
-        "SELECT DATE(order_date) AS order_day
-         FROM orders
-         WHERE customer_id = :customer_id
-           AND (
-               delivery_status = 'Completed'
-               OR (order_type = 'Walk-in' AND delivery_status = 'Not Applicable')
-           )
-         GROUP BY DATE(order_date)
-         ORDER BY order_day"
-    );
-    $statement->execute(['customer_id' => $customerId]);
-
-    return array_column($statement->fetchAll(), 'order_day');
+    return refill_prediction_dates_by_customer($pdo, $customerId);
 }
 
 function customer_refill_summary(
@@ -64,38 +52,13 @@ function customer_refill_summary(
     ?float $manualAverageDays = null,
     bool $useManualAverage = false
 ): array {
-    $lastDate = $completedOrderDates !== []
-        ? (string) end($completedOrderDates)
-        : $fallbackLastDate;
-
-    $averageDays = null;
-    if (count($completedOrderDates) >= 2) {
-        $intervalTotal = 0;
-        for ($index = 1; $index < count($completedOrderDates); $index++) {
-            $previous = new DateTimeImmutable((string) $completedOrderDates[$index - 1]);
-            $current = new DateTimeImmutable((string) $completedOrderDates[$index]);
-            $intervalTotal += (int) $previous->diff($current)->days;
-        }
-        $averageDays = round($intervalTotal / (count($completedOrderDates) - 1), 2);
-    } elseif ($useManualAverage) {
-        $averageDays = $manualAverageDays;
-    } else {
-        $averageDays = $fallbackAverageDays;
-    }
-
-    $predictedDate = $fallbackPredictedDate;
-    if ($lastDate !== null && $averageDays !== null && $averageDays > 0) {
-        $daysUntilRefill = max(1, (int) ceil($averageDays));
-        $predictedDate = (new DateTimeImmutable($lastDate))
-            ->modify('+' . $daysUntilRefill . ' days')
-            ->format('Y-m-d');
-    }
-
-    return [
-        'last_refill_date' => $lastDate,
-        'average_refill_days' => $averageDays,
-        'next_predicted_refill_date' => $predictedDate,
-    ];
+    $averageFallback = $useManualAverage ? $manualAverageDays : $fallbackAverageDays;
+    return refill_prediction_summary(
+        $completedOrderDates,
+        $averageFallback,
+        $fallbackLastDate,
+        $fallbackPredictedDate
+    );
 }
 
 function customer_management_set_flash(string $message): void
@@ -502,21 +465,7 @@ $zoneStatement = $pdo->query(
 );
 $zones = $zoneStatement->fetchAll();
 
-$refillDatesByCustomer = [];
-$completedOrderStatement = $pdo->query(
-    "SELECT customer_id, DATE(order_date) AS order_day
-     FROM orders
-     WHERE customer_id IS NOT NULL
-       AND (
-           delivery_status = 'Completed'
-           OR (order_type = 'Walk-in' AND delivery_status = 'Not Applicable')
-       )
-     GROUP BY customer_id, DATE(order_date)
-     ORDER BY customer_id, order_day"
-);
-foreach ($completedOrderStatement->fetchAll() as $completedOrder) {
-    $refillDatesByCustomer[(int) $completedOrder['customer_id']][] = $completedOrder['order_day'];
-}
+$refillDatesByCustomer = refill_prediction_dates_by_customer($pdo);
 
 $activeCustomers = 0;
 foreach ($customers as &$customerRow) {
