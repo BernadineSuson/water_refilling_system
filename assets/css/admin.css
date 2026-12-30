@@ -3887,6 +3887,12 @@ a {
     text-decoration: underline;
 }
 
+.delivery-rider-update-note {
+    color: #718388;
+    font-size: 9px;
+    font-style: italic;
+}
+
 .delivery-manifest {
     width: min(100%, 1050px);
     margin: 0 auto;
@@ -4167,5 +4173,587 @@ a {
 
     .delivery-stop {
         break-inside: avoid;
+    }
+}
+
+.rider-page {
+    display: grid;
+    gap: 18px;
+}
+
+.rider-page-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+}
+
+.rider-page-heading .page-heading {
+    margin-bottom: 5px;
+}
+
+.rider-page-heading .page-description {
+    margin: 0;
+}
+
+.rider-notice {
+    padding: 13px 16px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-size: 13px;
+}
+
+.rider-notice-success {
+    border-color: #b7e5d1;
+    background: #effaf4;
+    color: #176844;
+}
+
+.rider-notice-error {
+    border-color: #f0c4ba;
+    background: #fff5f2;
+    color: #963d2d;
+}
+
+.rider-notice ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+}
+
+.rider-trip-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 11px;
+}
+
+.rider-trip-card {
+    display: grid;
+    gap: 9px;
+    padding: 15px 16px;
+    border: 1px solid #e1eaeb;
+    border-radius: 12px;
+    background: #fff;
+    color: inherit;
+    text-decoration: none;
+    box-shadow: 0 5px 16px rgba(20, 56, 61, .035);
+}
+
+.rider-trip-card:hover,
+.rider-trip-card.is-selected {
+    border-color: #70b6ba;
+    background: #f7fcfc;
+}
+
+.rider-trip-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+}
+
+.rider-trip-card-top strong {
+    color: #20454b;
+    font-size: 12px;
+}
+
+.rider-trip-route {
+    color: #31555b;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.rider-trip-card-meta {
+    color: #718388;
+    font-size: 10px;
+}
+
+.rider-status {
+    display: inline-flex;
+    width: max-content;
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: #fff5e8;
+    color: #95611e;
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.rider-status.assigned,
+.rider-status.pending,
+.rider-status.batched {
+    background: #eaf3fb;
+    color: #35658b;
+}
+
+.rider-status.in-transit {
+    background: #fff5e8;
+    color: #95611e;
+}
+
+.rider-status.completed {
+    background: #eaf7f0;
+    color: #28714d;
+}
+
+.rider-status.failed,
+.rider-status.cancelled {
+    background: #fff0ed;
+    color: #a54b37;
+}
+
+.rider-panel {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid #e5edef;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 7px 22px rgba(18, 54, 60, .04);
+}
+
+.rider-panel-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 16px;
+}
+
+.rider-panel-heading h2 {
+    margin: 0;
+    color: #183f46;
+    font-size: 18px;
+}
+
+.rider-panel-heading p:not(.rider-eyebrow) {
+    margin: 5px 0 0;
+    color: #718388;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.rider-eyebrow {
+    margin: 0 0 4px !important;
+    color: #16808a !important;
+    font-size: 9px !important;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.rider-trip-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid #e5edef;
+    border-radius: 10px;
+    background: #f8fbfb;
+}
+
+.rider-trip-metrics div {
+    display: grid;
+    gap: 5px;
+}
+
+.rider-trip-metrics span {
+    color: #718388;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.rider-trip-metrics strong {
+    color: #24484e;
+    font-size: 13px;
+}
+
+.rider-button {
+    display: inline-flex;
+    min-height: 39px;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 13px;
+    border: 0;
+    border-radius: 8px;
+    background: #0c7480;
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.rider-button:hover {
+    background: #085c68;
+}
+
+.rider-button-success {
+    background: #218253;
+}
+
+.rider-button-success:hover {
+    background: #176943;
+}
+
+.rider-button-failed {
+    border: 1px solid #efd6d0;
+    background: #fff8f6;
+    color: #994c3c;
+}
+
+.rider-button-failed:hover {
+    background: #fff0ec;
+    color: #843d30;
+}
+
+.rider-start-form {
+    display: flex;
+    justify-content: flex-end;
+    margin: 13px 0;
+}
+
+.rider-stops {
+    display: grid;
+    gap: 0;
+    margin-top: 12px;
+}
+
+.rider-stop {
+    display: grid;
+    grid-template-columns: 31px minmax(0, 1fr);
+    gap: 12px;
+    padding: 19px 0;
+    border-bottom: 1px solid #edf2f3;
+}
+
+.rider-stop:last-child {
+    border-bottom: 0;
+}
+
+.rider-stop-index {
+    display: grid;
+    width: 29px;
+    height: 29px;
+    place-items: center;
+    border-radius: 50%;
+    background: #eaf5f6;
+    color: #0d6974;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.rider-stop-body {
+    min-width: 0;
+}
+
+.rider-stop-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.rider-stop-heading h3 {
+    margin: 0;
+    color: #20454b;
+    font-size: 14px;
+}
+
+.rider-stop-heading div > span {
+    display: block;
+    margin-top: 4px;
+    color: #718388;
+    font-size: 10px;
+}
+
+.rider-stop-body address {
+    margin-top: 10px;
+    color: #405f64;
+    font-size: 12px;
+    font-style: normal;
+    line-height: 1.55;
+}
+
+.rider-address-extra {
+    margin: 4px 0 0;
+    color: #718388;
+    font-size: 10px;
+}
+
+.rider-contact-link {
+    display: inline-block;
+    margin-top: 6px;
+    color: #08717c;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.rider-order-items {
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid #e8eff0;
+    border-radius: 9px;
+    background: #fbfdfd;
+}
+
+.rider-order-items h4 {
+    margin: 0 0 8px;
+    color: #49656b;
+    font-size: 10px;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.rider-order-items ul {
+    display: grid;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rider-order-items li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    color: #33545a;
+    font-size: 11px;
+}
+
+.rider-order-items li small {
+    flex-shrink: 0;
+    color: #819195;
+    font-size: 9px;
+}
+
+.rider-order-total {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid #e5edef;
+}
+
+.rider-order-total span {
+    color: #718388;
+    font-size: 10px;
+}
+
+.rider-order-total strong {
+    color: #24484e;
+    font-size: 11px;
+}
+
+.rider-container-mode {
+    margin: 8px 0 0;
+    color: #718388;
+    font-size: 10px;
+}
+
+.rider-container-mode strong {
+    color: #49656b;
+}
+
+.rider-update-form {
+    display: grid;
+    gap: 12px;
+    margin-top: 13px;
+    padding: 13px;
+    border: 1px solid #dfeaec;
+    border-radius: 10px;
+    background: #f8fbfb;
+}
+
+.rider-update-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.rider-update-fields label {
+    display: grid;
+    gap: 5px;
+}
+
+.rider-update-fields label span {
+    color: #49656b;
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.rider-update-fields input {
+    width: 100%;
+    min-height: 37px;
+    padding: 8px 9px;
+    border: 1px solid #d8e3e5;
+    border-radius: 7px;
+    background: #fff;
+    color: #23464c;
+    font: inherit;
+    font-size: 11px;
+}
+
+.rider-update-fields input:focus {
+    border-color: #3a9aa2;
+    outline: 3px solid rgba(58, 154, 162, .13);
+}
+
+.rider-update-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.rider-form-hint {
+    margin: 0;
+    color: #718388;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.rider-history-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.rider-history-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: #33545a;
+    font-size: 11px;
+    text-align: left;
+}
+
+.rider-history-table th {
+    padding: 10px;
+    border-bottom: 1px solid #dce7e9;
+    background: #f7fafb;
+    color: #667d82;
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.rider-history-table td {
+    padding: 11px 10px;
+    border-bottom: 1px solid #edf2f3;
+    vertical-align: middle;
+}
+
+.rider-history-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.rider-history-table td strong {
+    color: #24484e;
+}
+
+.rider-history-table td small {
+    display: block;
+    margin-top: 4px;
+    color: #819195;
+    font-size: 9px;
+}
+
+.rider-history-link {
+    color: #08717c;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.rider-history-link:hover {
+    text-decoration: underline;
+}
+
+.rider-empty-card {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    padding: 25px 18px;
+    border: 1px dashed #d8e5e6;
+    border-radius: 12px;
+    background: #fbfdfd;
+    text-align: center;
+}
+
+.rider-empty-icon {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 50%;
+    background: #eaf7f0;
+    color: #28714d;
+    font-weight: 800;
+}
+
+.rider-empty-card h2 {
+    margin: 3px 0 0;
+    color: #24484e;
+    font-size: 15px;
+}
+
+.rider-empty-card p {
+    margin: 0;
+    color: #718388;
+    font-size: 11px;
+}
+
+.rider-empty {
+    padding: 22px 12px !important;
+    color: #7a8c90;
+    text-align: center;
+}
+
+@media (max-width: 900px) {
+    .rider-trip-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .rider-page {
+        gap: 14px;
+    }
+
+    .rider-panel {
+        padding: 15px;
+    }
+
+    .rider-trip-metrics {
+        gap: 10px 8px;
+        padding: 11px;
+    }
+
+    .rider-stop {
+        grid-template-columns: 25px minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .rider-stop-index {
+        width: 25px;
+        height: 25px;
+    }
+
+    .rider-update-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .rider-update-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .rider-update-actions .rider-button {
+        width: 100%;
+        padding-right: 7px;
+        padding-left: 7px;
     }
 }

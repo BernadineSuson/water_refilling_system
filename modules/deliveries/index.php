@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../includes/auth.php';
-require_any_role(['Owner/Admin', 'Station Cashier', 'Delivery Rider']);
+require_any_role(['Owner/Admin', 'Station Cashier']);
 require_once __DIR__ . '/../../config/database.php';
 
 $user = current_user();
@@ -238,12 +238,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         throw new DomainException('Only an assigned trip can be started.');
                     }
 
+                    $loadStatement = $pdo->prepare(
+                        "SELECT COALESCE(SUM(oi.quantity), 0)
+                         FROM orders o
+                         INNER JOIN order_items oi ON oi.order_id = o.order_id
+                         INNER JOIN products p ON p.product_id = oi.product_id
+                         WHERE o.trip_id = :trip_id
+                           AND o.delivery_status = 'Batched'
+                           AND p.water_type <> 'Other'
+                           AND p.container_type IN ('Round', 'Slim')"
+                    );
+                    $loadStatement->execute(['trip_id' => $tripId]);
+                    $fullGallonsLoaded = (int) $loadStatement->fetchColumn();
+
                     $startTrip = $pdo->prepare(
                         "UPDATE delivery_trips
-                         SET trip_status = 'In Transit'
+                         SET trip_status = 'In Transit',
+                             full_gallons_loaded = :full_gallons_loaded
                          WHERE trip_id = :trip_id"
                     );
-                    $startTrip->execute(['trip_id' => $tripId]);
+                    $startTrip->execute([
+                        'full_gallons_loaded' => $fullGallonsLoaded,
+                        'trip_id' => $tripId,
+                    ]);
                     $startOrders = $pdo->prepare(
                         "UPDATE orders
                          SET delivery_status = 'In Transit'
@@ -267,6 +284,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 }
             }
         } elseif ($action === 'update_order_status') {
+            if (!$isRider) {
+                http_response_code(403);
+                $errors[] = 'Delivery outcomes must be recorded by the assigned rider from Rider Deliveries.';
+            } else {
             $orderId = filter_var(
                 $_POST['order_id'] ?? null,
                 FILTER_VALIDATE_INT,
@@ -356,6 +377,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     error_log('Delivery status update failed: ' . $exception->getMessage());
                     $errors[] = 'Delivery status could not be updated.';
                 }
+            }
             }
         } else {
             $errors[] = 'Select a valid delivery action.';
@@ -586,22 +608,8 @@ require __DIR__ . '/../../includes/header.php';
                                 </ul>
                                 <div class="delivery-stop-bottom">
                                     <span><?= escape_html($order['payment_status']) ?> · ₱<?= number_format((float) $order['total_amount'], 2) ?></span>
-                                    <?php if (!$isRider && in_array($order['delivery_status'], ['Batched', 'In Transit'], true)): ?>
-                                        <form method="post" action="<?= escape_html(app_base_url('modules/deliveries/index.php?manifest=' . (int) $manifest['trip_id'])) ?>" class="delivery-order-status-form" data-confirm="Update this delivery stop status?">
-                                            <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>">
-                                            <input type="hidden" name="action" value="update_order_status">
-                                            <input type="hidden" name="order_id" value="<?= (int) $order['order_id'] ?>">
-                                            <button class="delivery-status-button is-completed" type="submit" name="delivery_status" value="Completed">Completed</button>
-                                            <button class="delivery-status-button is-failed" type="submit" name="delivery_status" value="Failed">Failed</button>
-                                        </form>
-                                    <?php elseif ($isRider && (int) $manifest['rider_id'] === $actorId && in_array($order['delivery_status'], ['Batched', 'In Transit'], true)): ?>
-                                        <form method="post" action="<?= escape_html(app_base_url('modules/deliveries/index.php?manifest=' . (int) $manifest['trip_id'])) ?>" class="delivery-order-status-form" data-confirm="Update this delivery stop status?">
-                                            <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>">
-                                            <input type="hidden" name="action" value="update_order_status">
-                                            <input type="hidden" name="order_id" value="<?= (int) $order['order_id'] ?>">
-                                            <button class="delivery-status-button is-completed" type="submit" name="delivery_status" value="Completed">Completed</button>
-                                            <button class="delivery-status-button is-failed" type="submit" name="delivery_status" value="Failed">Failed</button>
-                                        </form>
+                                    <?php if (in_array($order['delivery_status'], ['Batched', 'In Transit'], true)): ?>
+                                        <span class="delivery-rider-update-note">Delivery outcome, cash, and returned gallons are recorded by the assigned rider.</span>
                                     <?php endif; ?>
                                 </div>
                             </div>
