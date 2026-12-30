@@ -353,14 +353,14 @@ require __DIR__ . '/../../includes/header.php';
                                 <td><?= escape_html($product['unit']) ?></td>
                                 <td>₱<?= number_format((float) $product['walk_in_price'], 2) ?></td>
                                 <td>₱<?= number_format((float) $product['delivery_price'], 2) ?></td>
-                                <td><span class="products-status products-status-<?= escape_html(strtolower($product['product_status'])) ?>"><?= escape_html($product['product_status']) ?></span></td>
+                                <td><span class="products-status products-status-<?= escape_html(strtolower($product['product_status'])) ?>"><?= $product['product_status'] === 'Active' ? 'Available' : 'Unavailable' ?></span></td>
                                 <td class="products-actions">
                                     <a href="<?= escape_html(app_base_url('modules/products/index.php?edit=' . (int) $product['product_id'] . '#product-form')) ?>">Edit</a>
-                                    <form method="post" action="<?= escape_html(app_base_url('modules/products/index.php')) ?>" data-confirm="<?= $product['product_status'] === 'Active' ? 'Deactivate' : 'Reactivate' ?> this product?">
+                                    <form method="post" action="<?= escape_html(app_base_url('modules/products/index.php')) ?>" data-confirm="<?= $product['product_status'] === 'Active' ? 'Mark as unavailable' : 'Make this product available' ?>?"
                                         <input type="hidden" name="csrf_token" value="<?= escape_html(csrf_token()) ?>">
                                         <input type="hidden" name="action" value="toggle_status">
                                         <input type="hidden" name="product_id" value="<?= (int) $product['product_id'] ?>">
-                                        <button type="submit"><?= $product['product_status'] === 'Active' ? 'Deactivate' : 'Activate' ?></button>
+                                        <button type="submit"><?= $product['product_status'] === 'Active' ? 'Mark as unavailable' : 'Mark as available' ?></button>
                                     </form>
                                 </td>
                             </tr>
