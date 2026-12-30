@@ -564,6 +564,19 @@ if ($requestMethod === 'POST') {
                         'deposit_status' => $newStatus,
                         'deposit_id' => (int) $depositId,
                     ]);
+                    $pdo->prepare(
+                        "INSERT INTO financial_transactions
+                            (transaction_type, reference_table, reference_id, amount,
+                             recorded_by, description)
+                         VALUES
+                            ('Deposit Refund', 'container_deposits', :reference_id, :amount,
+                             :recorded_by, :description)"
+                    )->execute([
+                        'reference_id' => (int) $depositId,
+                        'amount' => number_format((float) $refundAmount, 2, '.', ''),
+                        'recorded_by' => (int) current_user()['user_id'],
+                        'description' => 'Refundable container deposit #' . (int) $depositId,
+                    ]);
                     $pdo->commit();
                     container_management_set_flash('Deposit refund recorded.');
                     header('Location: ' . app_base_url('modules/containers/index.php#deposits'));
@@ -606,9 +619,26 @@ if ($requestMethod === 'POST') {
                     ) {
                         throw new DomainException('This deposit cannot be forfeited.');
                     }
+                    $remainingDeposit = round(
+                        (float) $deposit['deposit_amount'] - (float) $deposit['refunded_amount'],
+                        2
+                    );
                     $pdo->prepare(
                         'UPDATE container_deposits SET deposit_status = \'Forfeited\' WHERE deposit_id = :deposit_id'
                     )->execute(['deposit_id' => (int) $depositId]);
+                    $pdo->prepare(
+                        "INSERT INTO financial_transactions
+                            (transaction_type, reference_table, reference_id, amount,
+                             recorded_by, description)
+                         VALUES
+                            ('Other', 'container_deposits', :reference_id, :amount,
+                             :recorded_by, :description)"
+                    )->execute([
+                        'reference_id' => (int) $depositId,
+                        'amount' => number_format($remainingDeposit, 2, '.', ''),
+                        'recorded_by' => (int) current_user()['user_id'],
+                        'description' => 'Forfeited refundable deposit #' . (int) $depositId,
+                    ]);
                     $pdo->commit();
                     container_management_set_flash('Remaining deposit balance forfeited.');
                     header('Location: ' . app_base_url('modules/containers/index.php#deposits'));

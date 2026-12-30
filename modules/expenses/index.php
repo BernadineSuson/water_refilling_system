@@ -3,5 +3,6 @@
 declare(strict_types=1);
 
 $pageTitle = 'Expenses';
-$activeMenu = 'expenses';
-require __DIR__ . '/../../includes/module-placeholder.php';
+$financeView = 'expenses';
+$financeRoute = 'modules/expenses/index.php';
+require __DIR__ . '/../financials/index.php';

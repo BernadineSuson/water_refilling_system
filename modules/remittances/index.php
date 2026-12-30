@@ -3,5 +3,6 @@
 declare(strict_types=1);
 
 $pageTitle = 'Shift Remittances';
-$activeMenu = 'remittances';
-require __DIR__ . '/../../includes/module-placeholder.php';
+$financeView = 'remittances';
+$financeRoute = 'modules/remittances/index.php';
+require __DIR__ . '/../financials/index.php';

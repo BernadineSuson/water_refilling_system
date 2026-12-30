@@ -4757,3 +4757,301 @@ a {
         padding-left: 7px;
     }
 }
+
+.finance-page {
+    gap: 18px;
+}
+
+.finance-page .pos-page-heading {
+    align-items: flex-end;
+}
+
+.finance-date-filter,
+.finance-history-filter {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.finance-date-filter label,
+.finance-history-filter label {
+    display: grid;
+    gap: 5px;
+    color: #49656b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.finance-date-filter input,
+.finance-history-filter input {
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid #d8e3e5;
+    border-radius: 8px;
+    background: #fff;
+    color: #23464c;
+    font: inherit;
+}
+
+.finance-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e3ebec;
+}
+
+.finance-tabs a {
+    padding: 9px 13px;
+    border-radius: 9px;
+    color: #557076;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.finance-tabs a:hover,
+.finance-tabs a.is-active {
+    background: #eaf5f5;
+    color: #0c6671;
+}
+
+.finance-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.finance-summary-card {
+    display: grid;
+    min-width: 0;
+    gap: 7px;
+    padding: 16px;
+    border: 1px solid #e5edef;
+    border-radius: 13px;
+    background: #fff;
+    box-shadow: 0 7px 22px rgba(18, 54, 60, .035);
+}
+
+.finance-summary-card > span {
+    color: #61797e;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.finance-summary-card strong {
+    overflow-wrap: anywhere;
+    color: #174b53;
+    font-size: 20px;
+    line-height: 1.25;
+}
+
+.finance-summary-card small {
+    color: #7a8d91;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.finance-summary-deposit {
+    border-color: #efdfb1;
+    background: #fffdf6;
+}
+
+.finance-form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.finance-form-wide {
+    grid-column: span 2;
+}
+
+.finance-form-actions {
+    display: flex;
+    align-items: flex-end;
+    grid-column: 1 / -1;
+}
+
+.finance-remittance-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(270px, .75fr);
+    gap: 16px;
+}
+
+.finance-deposit-note {
+    background: #f7fbfb;
+}
+
+.finance-deposit-note ul {
+    display: grid;
+    gap: 11px;
+    margin: 0;
+    padding-left: 19px;
+    color: #5c7378;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.finance-close-calculation {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 20px;
+    padding: 14px 16px;
+    border: 1px solid #e6eeee;
+    border-radius: 11px;
+    background: #f8fbfb;
+}
+
+.finance-close-calculation > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid #e6eeee;
+}
+
+.finance-close-calculation span {
+    color: #60777c;
+    font-size: 11px;
+}
+
+.finance-close-calculation strong {
+    color: #264d54;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.finance-close-calculation .finance-close-expected {
+    border-bottom: 0;
+}
+
+.finance-close-expected strong {
+    color: #08717c;
+    font-size: 16px;
+}
+
+.finance-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.finance-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: #385b60;
+    font-size: 11px;
+    text-align: left;
+}
+
+.finance-table th {
+    padding: 11px 10px;
+    border-bottom: 1px solid #dfe9ea;
+    background: #f7fafa;
+    color: #60777c;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.finance-table td {
+    padding: 11px 10px;
+    border-bottom: 1px solid #edf1f2;
+    vertical-align: middle;
+}
+
+.finance-table tbody tr:hover {
+    background: #fbfdfd;
+}
+
+.finance-table .finance-number {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.finance-empty {
+    padding: 25px 12px !important;
+    color: #819195;
+    text-align: center;
+}
+
+.finance-type-pill {
+    display: inline-flex;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: #edf5f5;
+    color: #2f6f76;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.finance-type-deposit {
+    background: #fff4d8;
+    color: #805d12;
+}
+
+.finance-outflow {
+    color: #a34838 !important;
+}
+
+.finance-variance {
+    color: #a34838;
+    font-weight: 700;
+}
+
+.finance-history-note {
+    margin: 12px 0 0;
+    color: #718388;
+    font-size: 10px;
+}
+
+@media (max-width: 1000px) {
+    .finance-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .finance-remittance-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 700px) {
+    .finance-page .pos-page-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .finance-date-filter {
+        align-items: stretch;
+    }
+
+    .finance-date-filter label {
+        flex: 1 1 150px;
+    }
+
+    .finance-summary-grid,
+    .finance-form-grid,
+    .finance-close-calculation {
+        grid-template-columns: 1fr;
+    }
+
+    .finance-form-wide {
+        grid-column: auto;
+    }
+
+    .finance-form-actions {
+        grid-column: auto;
+    }
+
+    .finance-form-actions .pos-button,
+    .finance-date-filter .pos-button {
+        width: 100%;
+    }
+
+    .finance-close-calculation > div {
+        grid-column: auto;
+    }
+}
