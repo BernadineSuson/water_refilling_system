@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/auth.php';
 require_role('Owner/Admin');
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/audit-log.php';
 
 $waterTypes = ['Purified', 'Mineral', 'Alkaline', 'Other'];
 $containerTypes = ['Round', 'Slim', 'None', 'Other'];
@@ -150,7 +151,28 @@ if ($requestMethod === 'POST') {
                         );
                         $saveStatement->execute($values);
                         $savedProductId = (int) $pdo->lastInsertId();
+                        audit_log_record(
+                            $pdo,
+                            'Product Created',
+                            'Created product ' . $productForm['product_name'] . '.',
+                            'products',
+                            $savedProductId,
+                            null,
+                            $values
+                        );
                     } else {
+                        $previousStatement = $pdo->prepare(
+                            'SELECT product_code, product_name, water_type, container_type, unit,
+                                    walk_in_price, delivery_price, product_status
+                             FROM products
+                             WHERE product_id = :product_id
+                             FOR UPDATE'
+                        );
+                        $previousStatement->execute(['product_id' => $productId]);
+                        $previousProduct = $previousStatement->fetch(PDO::FETCH_ASSOC);
+                        if ($previousProduct === false) {
+                            throw new DomainException('The selected product no longer exists.');
+                        }
                         $values['product_id'] = $productId;
                         $saveStatement = $pdo->prepare(
                             'UPDATE products
@@ -167,6 +189,17 @@ if ($requestMethod === 'POST') {
                         );
                         $saveStatement->execute($values);
                         $savedProductId = $productId;
+                        $newAuditValues = $values;
+                        unset($newAuditValues['product_id']);
+                        audit_log_record(
+                            $pdo,
+                            'Product Updated',
+                            'Updated product ' . $productForm['product_name'] . ', including its sale prices.',
+                            'products',
+                            $savedProductId,
+                            $previousProduct,
+                            $newAuditValues
+                        );
                     }
 
                     $pdo->commit();
@@ -193,27 +226,38 @@ if ($requestMethod === 'POST') {
                 $errors[] = 'The selected product is invalid.';
             } else {
                 try {
+                    $pdo->beginTransaction();
                     $statusStatement = $pdo->prepare(
-                        'SELECT product_status FROM products WHERE product_id = :product_id LIMIT 1'
+                        'SELECT product_status, product_name
+                         FROM products
+                         WHERE product_id = :product_id
+                         FOR UPDATE'
                     );
                     $statusStatement->execute(['product_id' => (int) $productId]);
-                    $currentStatus = $statusStatement->fetchColumn();
-                    if ($currentStatus === false) {
-                        $errors[] = 'The selected product no longer exists.';
-                    } else {
-                        $newStatus = $currentStatus === 'Active' ? 'Inactive' : 'Active';
-                        $pdo->beginTransaction();
-                        $pdo->prepare(
-                            'UPDATE products SET product_status = :status WHERE product_id = :product_id'
-                        )->execute([
-                            'status' => $newStatus,
-                            'product_id' => (int) $productId,
-                        ]);
-                        $pdo->commit();
-                        product_management_set_flash('Product status updated.');
-                        header('Location: ' . app_base_url('modules/products/index.php'));
-                        exit;
+                    $product = $statusStatement->fetch(PDO::FETCH_ASSOC);
+                    if ($product === false) {
+                        throw new DomainException('The selected product no longer exists.');
                     }
+                    $newStatus = $product['product_status'] === 'Active' ? 'Inactive' : 'Active';
+                    $pdo->prepare(
+                        'UPDATE products SET product_status = :status WHERE product_id = :product_id'
+                    )->execute([
+                        'status' => $newStatus,
+                        'product_id' => (int) $productId,
+                    ]);
+                    audit_log_record(
+                        $pdo,
+                        'Product Status Changed',
+                        'Changed product ' . $product['product_name'] . ' status.',
+                        'products',
+                        (int) $productId,
+                        ['product_status' => $product['product_status']],
+                        ['product_status' => $newStatus]
+                    );
+                    $pdo->commit();
+                    product_management_set_flash('Product status updated.');
+                    header('Location: ' . app_base_url('modules/products/index.php'));
+                    exit;
                 } catch (Throwable $exception) {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();

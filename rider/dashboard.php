@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_role('Delivery Rider');
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/refill-predictions.php';
+require_once __DIR__ . '/../includes/audit-log.php';
 
 $user = current_user();
 $riderId = (int) ($user['user_id'] ?? 0);
@@ -89,6 +90,21 @@ function rider_record_ledger(
         'remarks' => $remarks,
         'recorded_by' => $riderId,
     ]);
+    audit_log_record(
+        $pdo,
+        'Gallon Ledger Recorded',
+        $type . ' container movement recorded for delivery order ' . $orderId . '.',
+        'gallon_ledgers',
+        (int) $pdo->lastInsertId(),
+        null,
+        [
+            'order_id' => $orderId,
+            'customer_id' => $customerId,
+            'container_id' => $containerId,
+            'transaction_type' => $type,
+            'quantity' => $quantity,
+        ]
+    );
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -160,6 +176,32 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     if ($ordersUpdate->rowCount() < 1) {
                         throw new DomainException('This trip has no batched orders to start.');
                     }
+                    $startedOrdersStatement = $pdo->prepare(
+                        "SELECT order_id
+                         FROM orders
+                         WHERE trip_id = :trip_id AND delivery_status = 'In Transit'"
+                    );
+                    $startedOrdersStatement->execute(['trip_id' => (int) $tripId]);
+                    foreach ($startedOrdersStatement->fetchAll(PDO::FETCH_COLUMN) as $startedOrderId) {
+                        audit_log_record(
+                            $pdo,
+                            'Delivery Order Status Changed',
+                            'Rider started trip ' . (int) $tripId . ' and moved its order in transit.',
+                            'orders',
+                            (int) $startedOrderId,
+                            ['delivery_status' => 'Batched'],
+                            ['delivery_status' => 'In Transit']
+                        );
+                    }
+                    audit_log_record(
+                        $pdo,
+                        'Delivery Trip Status Changed',
+                        'Rider started trip ' . (int) $tripId . '.',
+                        'delivery_trips',
+                        (int) $tripId,
+                        ['trip_status' => $trip['trip_status']],
+                        ['trip_status' => 'In Transit']
+                    );
                     $pdo->commit();
                     rider_set_flash('Trip started. Your orders are now in transit.');
                     header('Location: ' . app_base_url('rider/dashboard.php?trip=' . (int) $tripId));
@@ -217,9 +259,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 try {
                     $pdo->beginTransaction();
                     $orderStatement = $pdo->prepare(
-                        'SELECT o.order_id, o.trip_id, o.customer_id, o.container_mode,
-                                o.delivery_status, o.total_amount,
-                                t.trip_status, t.rider_id
+                        'SELECT o.order_id, o.order_number, o.trip_id, o.customer_id, o.container_mode,
+                                o.delivery_status, o.payment_status, o.total_amount,
+                                t.trip_status, t.rider_id, t.cash_collected,
+                                t.empty_gallons_returned
                          FROM orders o
                          INNER JOIN delivery_trips t ON t.trip_id = o.trip_id
                          WHERE o.order_id = :order_id
@@ -364,6 +407,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                                 if ($movement->rowCount() !== 1) {
                                     throw new DomainException('Container inventory changed. Refresh and retry.');
                                 }
+                                audit_log_record(
+                                    $pdo,
+                                    'Container Balance Changed',
+                                    'Returned ' . $portion . ' ' . $containerType
+                                        . ' empty gallon(s) for delivery order ' . $order['order_number'] . '.',
+                                    'container_assets',
+                                    $assetId,
+                                    [
+                                        'in_station_quantity' => (int) $allocation['asset']['in_station_quantity'],
+                                        'with_customers_quantity' => (int) $allocation['asset']['with_customers_quantity'],
+                                    ],
+                                    [
+                                        'in_station_quantity' => (int) $allocation['asset']['in_station_quantity'] + $portion,
+                                        'with_customers_quantity' => (int) $allocation['asset']['with_customers_quantity'] - $portion,
+                                    ]
+                                );
                                 rider_record_ledger(
                                     $pdo,
                                     (int) $order['customer_id'],
@@ -442,6 +501,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                                     if ($movement->rowCount() !== 1) {
                                         throw new DomainException('Container inventory changed. Refresh and retry.');
                                     }
+                                    audit_log_record(
+                                        $pdo,
+                                        'Container Balance Changed',
+                                        'Borrowed ' . $portion . ' ' . $containerType
+                                            . ' container(s) for delivery order ' . $order['order_number'] . '.',
+                                        'container_assets',
+                                        $assetId,
+                                        [
+                                            'in_station_quantity' => (int) $asset['in_station_quantity'],
+                                            'with_customers_quantity' => (int) $asset['with_customers_quantity'],
+                                        ],
+                                        [
+                                            'in_station_quantity' => (int) $asset['in_station_quantity'] - $portion,
+                                            'with_customers_quantity' => (int) $asset['with_customers_quantity'] + $portion,
+                                        ]
+                                    );
                                     rider_record_ledger(
                                         $pdo,
                                         (int) $order['customer_id'],
@@ -500,6 +575,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             'payment_amount' => number_format($amountCents / 100, 2, '.', ''),
                             'received_by' => $riderId,
                         ]);
+                        audit_log_record(
+                            $pdo,
+                            'Payment Recorded',
+                            'Rider recorded cash payment for delivery order ' . $order['order_number'] . '.',
+                            'payments',
+                            (int) $pdo->lastInsertId(),
+                            null,
+                            [
+                                'order_id' => (int) $orderId,
+                                'payment_method' => 'Cash',
+                                'payment_amount' => number_format($amountCents / 100, 2, '.', ''),
+                                'payment_status' => 'Completed',
+                            ]
+                        );
                         $paymentStatus = ($paidCents + $amountCents >= $totalCents)
                             ? 'Paid'
                             : 'Partially Paid';
@@ -510,6 +599,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             'payment_status' => $paymentStatus,
                             'order_id' => (int) $orderId,
                         ]);
+                        if ($paymentStatus !== $order['payment_status']) {
+                            audit_log_record(
+                                $pdo,
+                                'Order Payment Status Changed',
+                                'Updated payment status for delivery order ' . $order['order_number'] . '.',
+                                'orders',
+                                (int) $orderId,
+                                ['payment_status' => $order['payment_status']],
+                                ['payment_status' => $paymentStatus]
+                            );
+                        }
                     }
 
                     if ($deliveryStatus === 'Completed' && $order['trip_status'] === 'In Transit') {
@@ -525,6 +625,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             'trip_id' => (int) $order['trip_id'],
                             'rider_id' => $riderId,
                         ]);
+                        audit_log_record(
+                            $pdo,
+                            'Delivery Trip Totals Updated',
+                            'Recorded delivery cash and returned gallons for trip ' . (int) $order['trip_id'] . '.',
+                            'delivery_trips',
+                            (int) $order['trip_id'],
+                            [
+                                'cash_collected' => $order['cash_collected'],
+                                'empty_gallons_returned' => (int) $order['empty_gallons_returned'],
+                            ],
+                            [
+                                'cash_collected' => number_format(
+                                    (float) $order['cash_collected'] + ($amountCents / 100),
+                                    2,
+                                    '.',
+                                    ''
+                                ),
+                                'empty_gallons_returned' => (int) $order['empty_gallons_returned']
+                                    + (int) $emptyRound + (int) $emptySlim,
+                            ]
+                        );
                     }
 
                     $deliveryUpdate = $pdo->prepare(
@@ -547,6 +668,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         refresh_customer_refill_prediction($pdo, (int) $order['customer_id']);
                     }
 
+                    audit_log_record(
+                        $pdo,
+                        'Delivery Order Status Changed',
+                        'Rider marked delivery order ' . $order['order_number'] . ' ' . strtolower($deliveryStatus) . '.',
+                        'orders',
+                        (int) $orderId,
+                        ['delivery_status' => $order['delivery_status']],
+                        ['delivery_status' => $deliveryStatus]
+                    );
                     $remainingStatement = $pdo->prepare(
                         "SELECT COUNT(*)
                          FROM orders
@@ -564,6 +694,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             'trip_id' => (int) $order['trip_id'],
                             'rider_id' => $riderId,
                         ]);
+                        audit_log_record(
+                            $pdo,
+                            'Delivery Trip Status Changed',
+                            'Completed delivery trip ' . (int) $order['trip_id'] . '.',
+                            'delivery_trips',
+                            (int) $order['trip_id'],
+                            ['trip_status' => $order['trip_status']],
+                            ['trip_status' => 'Completed']
+                        );
                     }
 
                     $pdo->commit();

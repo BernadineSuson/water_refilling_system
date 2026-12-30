@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/auth.php';
 require_any_role(['Owner/Admin', 'Station Cashier']);
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/audit-log.php';
 
 $financeViews = [
     'payments' => ['title' => 'Customer Payments', 'menu' => 'payments'],
@@ -253,6 +254,20 @@ if ($requestMethod === 'POST') {
                         'reference_number' => $referenceNumber !== '' ? $referenceNumber : null,
                     ]);
                     $paymentId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Payment Recorded',
+                        'Recorded a customer payment for order ' . $order['order_number'] . '.',
+                        'payments',
+                        $paymentId,
+                        null,
+                        [
+                            'order_id' => (int) $orderId,
+                            'payment_method' => $paymentMethod,
+                            'payment_amount' => number_format($amountCents / 100, 2, '.', ''),
+                            'payment_status' => 'Completed',
+                        ]
+                    );
                     $newPaymentStatus = $paidCents + $amountCents >= $orderTotalCents
                         ? 'Paid'
                         : 'Partially Paid';
@@ -262,6 +277,17 @@ if ($requestMethod === 'POST') {
                         'payment_status' => $newPaymentStatus,
                         'order_id' => (int) $orderId,
                     ]);
+                    if ($newPaymentStatus !== $order['payment_status']) {
+                        audit_log_record(
+                            $pdo,
+                            'Order Payment Status Changed',
+                            'Updated payment status for order ' . $order['order_number'] . '.',
+                            'orders',
+                            (int) $orderId,
+                            ['payment_status' => $order['payment_status']],
+                            ['payment_status' => $newPaymentStatus]
+                        );
+                    }
 
                     $transactionInsert = $pdo->prepare(
                         "INSERT INTO financial_transactions
@@ -321,6 +347,19 @@ if ($requestMethod === 'POST') {
                         'paid_by' => $actorId,
                     ]);
                     $expenseId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Expense Recorded',
+                        'Recorded a ' . $category . ' operating expense.',
+                        'expenses',
+                        $expenseId,
+                        null,
+                        [
+                            'expense_category' => $category,
+                            'description' => $description !== '' ? $description : null,
+                            'amount' => number_format($amountCents / 100, 2, '.', ''),
+                        ]
+                    );
                     $pdo->prepare(
                         "INSERT INTO financial_transactions
                             (transaction_type, reference_table, reference_id, amount,
@@ -391,6 +430,15 @@ if ($requestMethod === 'POST') {
                         'cash_remitted' => number_format($newRemittedCents / 100, 2, '.', ''),
                         'trip_id' => (int) $tripId,
                     ]);
+                    audit_log_record(
+                       $pdo,
+                       'Rider Cash Remitted',
+                       'Recorded a cash remittance for trip ' . $trip['trip_number'] . '.',
+                       'delivery_trips',
+                       (int) $tripId,
+                       ['cash_remitted' => number_format($remittedCents / 100, 2, '.', '')],
+                       ['cash_remitted' => number_format($newRemittedCents / 100, 2, '.', '')]
+                    );
                     $remittanceInsert = $pdo->prepare(
                         'INSERT INTO shift_remittances
                             (user_id, trip_id, shift_date, rider_remittance)
@@ -403,6 +451,20 @@ if ($requestMethod === 'POST') {
                         'shift_date' => $remittanceDate,
                         'rider_remittance' => number_format($amountCents / 100, 2, '.', ''),
                     ]);
+                    $remittanceId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Rider Remittance Recorded',
+                        'Received rider cash for trip ' . $trip['trip_number'] . '.',
+                        'shift_remittances',
+                        $remittanceId,
+                        null,
+                        [
+                            'trip_id' => (int) $tripId,
+                            'shift_date' => $remittanceDate,
+                            'rider_remittance' => number_format($amountCents / 100, 2, '.', ''),
+                        ]
+                    );
                     $pdo->prepare(
                         "INSERT INTO financial_transactions
                             (transaction_type, reference_table, reference_id, amount,
@@ -492,6 +554,22 @@ if ($requestMethod === 'POST') {
                         'ending_cash' => number_format($endingCents / 100, 2, '.', ''),
                         'closing_notes' => $closingNotes !== '' ? $closingNotes : null,
                     ]);
+                    $remittanceId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Cashier Shift Closed',
+                        'Saved a shift closing report for ' . $closingDate . '.',
+                        'shift_remittances',
+                        $remittanceId,
+                        null,
+                        [
+                            'shift_date' => $closingDate,
+                            'beginning_cash' => number_format($beginningCents / 100, 2, '.', ''),
+                            'ending_cash' => number_format($endingCents / 100, 2, '.', ''),
+                            'cash_collections' => number_format($totals['cash_collections'], 2, '.', ''),
+                            'total_expenses' => number_format($totals['total_expenses'], 2, '.', ''),
+                        ]
+                    );
                     $pdo->commit();
                     $_SESSION['finance_flash'] = 'Shift closing report saved.';
                     finance_redirect($financeRoute, $closingDate, 'finance-shift-report');

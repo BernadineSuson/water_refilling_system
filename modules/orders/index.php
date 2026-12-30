@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_any_role(['Owner/Admin', 'Station Cashier']);
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/refill-predictions.php';
+require_once __DIR__ . '/../../includes/audit-log.php';
 
 $containerModes = ['Own Container', 'Swap', 'Borrow', 'Buy New Container', 'Not Applicable'];
 $paymentMethods = ['Cash', 'GCash'];
@@ -504,6 +505,29 @@ if ($requestMethod === 'POST') {
                             if ($movement->rowCount() !== 1) {
                                 throw new DomainException('Container inventory changed. Refresh and try again.');
                             }
+                            $oldContainerBalance = [
+                                'total_quantity' => (int) $asset['total_quantity'],
+                                'in_station_quantity' => (int) $asset['in_station_quantity'],
+                                'with_customers_quantity' => (int) $asset['with_customers_quantity'],
+                            ];
+                            $newContainerBalance = $oldContainerBalance;
+                            if ($orderForm['container_mode'] === 'Borrow') {
+                                $newContainerBalance['in_station_quantity'] -= $portion;
+                                $newContainerBalance['with_customers_quantity'] += $portion;
+                            } else {
+                                $newContainerBalance['total_quantity'] -= $portion;
+                                $newContainerBalance['in_station_quantity'] -= $portion;
+                            }
+                            audit_log_record(
+                                $pdo,
+                                'Container Balance Changed',
+                                $orderForm['container_mode'] . ' ' . $portion . ' ' . $containerType
+                                    . ' container(s) for walk-in order ' . $orderNumber . '.',
+                                'container_assets',
+                                (int) $asset['container_id'],
+                                $oldContainerBalance,
+                                $newContainerBalance
+                            );
 
                             if ($orderForm['container_mode'] === 'Borrow') {
                                 $ledgerStatement = $pdo->prepare(
@@ -523,8 +547,24 @@ if ($requestMethod === 'POST') {
                                     'remarks' => 'Borrowed with walk-in order ' . $orderNumber,
                                     'recorded_by' => (int) current_user()['user_id'],
                                 ]);
+                                $ledgerId = (int) $pdo->lastInsertId();
+                                audit_log_record(
+                                    $pdo,
+                                    'Gallon Ledger Recorded',
+                                    'Borrowed containers for walk-in order ' . $orderNumber . '.',
+                                    'gallon_ledgers',
+                                    $ledgerId,
+                                    null,
+                                    [
+                                        'customer_id' => $customerId,
+                                        'container_id' => (int) $asset['container_id'],
+                                        'transaction_type' => 'Borrowed',
+                                        'quantity' => $portion,
+                                        'due_return_date' => $orderForm['due_return_date'],
+                                    ]
+                                );
                                 $ledgerEntries[] = [
-                                    'ledger_id' => (int) $pdo->lastInsertId(),
+                                    'ledger_id' => $ledgerId,
                                     'quantity' => $portion,
                                 ];
                             }
@@ -559,6 +599,20 @@ if ($requestMethod === 'POST') {
                             'remarks' => 'Full-for-empty swap with walk-in order ' . $orderNumber,
                             'recorded_by' => (int) current_user()['user_id'],
                         ]);
+                        audit_log_record(
+                            $pdo,
+                            'Gallon Ledger Recorded',
+                            'Recorded a full-for-empty container swap for walk-in order ' . $orderNumber . '.',
+                            'gallon_ledgers',
+                            (int) $pdo->lastInsertId(),
+                            null,
+                            [
+                                'customer_id' => $customerId,
+                                'container_id' => $assetId,
+                                'transaction_type' => 'Swapped',
+                                'quantity' => $containerQuantity,
+                            ]
+                        );
                     }
 
                     if ($depositCents > 0) {
@@ -585,6 +639,22 @@ if ($requestMethod === 'POST') {
                                 'deposit_amount' => number_format($portionDepositCents / 100, 2, '.', ''),
                                 'remarks' => 'Refundable deposit: ' . $orderNumber,
                             ]);
+                            $depositId = (int) $pdo->lastInsertId();
+                            audit_log_record(
+                                $pdo,
+                                'Container Deposit Recorded',
+                                'Recorded a refundable deposit with walk-in order ' . $orderNumber . '.',
+                                'container_deposits',
+                                $depositId,
+                                null,
+                                [
+                                    'customer_id' => $customerId,
+                                    'order_id' => $orderId,
+                                    'ledger_id' => $ledgerEntry['ledger_id'],
+                                    'deposit_amount' => number_format($portionDepositCents / 100, 2, '.', ''),
+                                    'deposit_status' => 'Held',
+                                ]
+                            );
                         }
                     }
 
@@ -606,7 +676,39 @@ if ($requestMethod === 'POST') {
                                 ? $orderForm['reference_number']
                                 : null,
                         ]);
+                        audit_log_record(
+                            $pdo,
+                            'Payment Recorded',
+                            'Recorded an initial payment for walk-in order ' . $orderNumber . '.',
+                            'payments',
+                            (int) $pdo->lastInsertId(),
+                            null,
+                            [
+                                'order_id' => $orderId,
+                                'payment_method' => $orderForm['payment_method'],
+                                'payment_amount' => number_format($paidCents / 100, 2, '.', ''),
+                                'payment_status' => 'Completed',
+                            ]
+                        );
                     }
+
+                    audit_log_record(
+                        $pdo,
+                        'Order Created',
+                        'Created walk-in order ' . $orderNumber . '.',
+                        'orders',
+                        $orderId,
+                        null,
+                        [
+                            'order_number' => $orderNumber,
+                            'customer_id' => $customerId,
+                            'order_type' => 'Walk-in',
+                            'container_mode' => $orderForm['container_mode'],
+                            'total_amount' => number_format($totalAmount, 2, '.', ''),
+                            'payment_status' => $orderStatus,
+                            'delivery_status' => 'Not Applicable',
+                        ]
+                    );
 
                     if ($customerId !== null) {
                         refresh_customer_refill_prediction($pdo, $customerId);
@@ -654,7 +756,7 @@ if ($requestMethod === 'POST') {
                 try {
                     $pdo->beginTransaction();
                     $orderLock = $pdo->prepare(
-                        'SELECT order_id, customer_id, total_amount, payment_status
+                        'SELECT order_id, order_number, customer_id, total_amount, payment_status
                          FROM orders
                          WHERE order_id = :order_id AND order_type = \'Walk-in\'
                          FOR UPDATE'
@@ -702,6 +804,21 @@ if ($requestMethod === 'POST') {
                         'received_by' => (int) current_user()['user_id'],
                         'reference_number' => $referenceNumber !== '' ? $referenceNumber : null,
                     ]);
+                    $paymentId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Payment Recorded',
+                        'Recorded an additional payment for order ' . $order['order_number'] . '.',
+                        'payments',
+                        $paymentId,
+                        null,
+                        [
+                            'order_id' => (int) $orderId,
+                            'payment_method' => $paymentMethod,
+                            'payment_amount' => number_format($amountCents / 100, 2, '.', ''),
+                            'payment_status' => 'Completed',
+                        ]
+                    );
                     $newStatus = pos_order_payment_status(($paidCents + $amountCents) / 100, $totalCents / 100);
                     $statusUpdate = $pdo->prepare(
                         'UPDATE orders SET payment_status = :payment_status WHERE order_id = :order_id'
@@ -710,6 +827,17 @@ if ($requestMethod === 'POST') {
                         'payment_status' => $newStatus,
                         'order_id' => $orderId,
                     ]);
+                    if ($newStatus !== $order['payment_status']) {
+                        audit_log_record(
+                            $pdo,
+                            'Order Payment Status Changed',
+                            'Updated payment status for order ' . $order['order_number'] . '.',
+                            'orders',
+                            (int) $orderId,
+                            ['payment_status' => $order['payment_status']],
+                            ['payment_status' => $newStatus]
+                        );
+                    }
                     $pdo->commit();
                     header('Location: ' . app_base_url('modules/orders/index.php?receipt=' . $orderId));
                     exit;

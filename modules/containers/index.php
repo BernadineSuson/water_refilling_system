@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/auth.php';
 require_role('Owner/Admin');
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/audit-log.php';
 
 $containerTypes = ['Round', 'Slim'];
 $transactionTypes = ['Borrowed', 'Swapped', 'Returned', 'Lost', 'Damaged'];
@@ -84,6 +85,66 @@ function container_management_record_ledger(
         'remarks' => $remarks !== '' ? $remarks : null,
         'recorded_by' => $recordedBy,
     ]);
+    $ledgerId = (int) $pdo->lastInsertId();
+    audit_log_record(
+        $pdo,
+        'Gallon Ledger Recorded',
+        $type . ' container movement recorded for customer ' . $customerId . '.',
+        'gallon_ledgers',
+        $ledgerId,
+        null,
+        [
+            'customer_id' => $customerId,
+            'container_id' => $containerId,
+            'transaction_type' => $type,
+            'quantity' => $quantity,
+            'due_return_date' => $dueDate,
+            'return_status' => $returnStatus,
+        ]
+    );
+}
+
+function container_management_audit_balance(
+    PDO $pdo,
+    array $asset,
+    string $transactionType,
+    string $containerType,
+    int $quantity,
+    int $customerId
+): void {
+    $previous = [
+        'total_quantity' => (int) $asset['total_quantity'],
+        'in_station_quantity' => (int) $asset['in_station_quantity'],
+        'with_customers_quantity' => (int) $asset['with_customers_quantity'],
+        'damaged_quantity' => (int) $asset['damaged_quantity'],
+    ];
+    $new = $previous;
+    if ($transactionType === 'Borrowed') {
+        $new['in_station_quantity'] -= $quantity;
+        $new['with_customers_quantity'] += $quantity;
+    } elseif ($transactionType === 'Returned') {
+        $new['in_station_quantity'] += $quantity;
+        $new['with_customers_quantity'] -= $quantity;
+    } elseif ($transactionType === 'Lost') {
+        $new['total_quantity'] -= $quantity;
+        $new['with_customers_quantity'] -= $quantity;
+    } elseif ($transactionType === 'Damaged') {
+        $new['with_customers_quantity'] -= $quantity;
+        $new['damaged_quantity'] += $quantity;
+    } else {
+        return;
+    }
+
+    audit_log_record(
+        $pdo,
+        'Container Balance Changed',
+        $transactionType . ' ' . $quantity . ' ' . $containerType
+            . ' container(s) for customer ' . $customerId . '.',
+        'container_assets',
+        (int) $asset['container_id'],
+        $previous,
+        $new
+    );
 }
 
 $requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -134,6 +195,20 @@ if ($requestMethod === 'POST') {
                             'total_quantity' => (int) $quantityValue,
                             'in_station_quantity' => (int) $quantityValue,
                         ]);
+                        $containerId = (int) $pdo->lastInsertId();
+                        audit_log_record(
+                            $pdo,
+                            'Container Stock Added',
+                            'Added ' . $quantityValue . ' ' . $containerType . ' container(s) to station inventory.',
+                            'container_assets',
+                            $containerId,
+                            null,
+                            [
+                                'container_type' => $containerType,
+                                'total_quantity' => (int) $quantityValue,
+                                'in_station_quantity' => (int) $quantityValue,
+                            ]
+                        );
                     } else {
                         $asset = $assetRows[0];
                         $newTotal = (int) $asset['total_quantity'] + (int) $quantityValue;
@@ -151,6 +226,21 @@ if ($requestMethod === 'POST') {
                             'in_station_quantity' => $newStation,
                             'container_id' => (int) $asset['container_id'],
                         ]);
+                        audit_log_record(
+                            $pdo,
+                            'Container Stock Added',
+                            'Added ' . $quantityValue . ' ' . $containerType . ' container(s) to station inventory.',
+                            'container_assets',
+                            (int) $asset['container_id'],
+                            [
+                                'total_quantity' => (int) $asset['total_quantity'],
+                                'in_station_quantity' => (int) $asset['in_station_quantity'],
+                            ],
+                            [
+                                'total_quantity' => $newTotal,
+                                'in_station_quantity' => $newStation,
+                            ]
+                        );
                     }
 
                     $pdo->commit();
@@ -277,6 +367,14 @@ if ($requestMethod === 'POST') {
                             if ($movement->rowCount() !== 1) {
                                 throw new DomainException('Inventory changed during this transaction. Please retry.');
                             }
+                            container_management_audit_balance(
+                                $pdo,
+                                $asset,
+                                $transactionType,
+                                $containerType,
+                                $portion,
+                                (int) $customerId
+                            );
                             container_management_record_ledger(
                                 $pdo,
                                 (int) $customerId,
@@ -384,6 +482,14 @@ if ($requestMethod === 'POST') {
                             if ($movement->rowCount() !== 1) {
                                 throw new DomainException('Inventory changed during this transaction. Please retry.');
                             }
+                            container_management_audit_balance(
+                                $pdo,
+                                $asset,
+                                $transactionType,
+                                $containerType,
+                                $portion,
+                                (int) $customerId
+                            );
                             container_management_record_ledger(
                                 $pdo,
                                 (int) $customerId,
@@ -492,6 +598,22 @@ if ($requestMethod === 'POST') {
                         'deposit_amount' => $depositAmount,
                         'remarks' => $depositRemarks !== '' ? $depositRemarks : null,
                     ]);
+                    $depositId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Container Deposit Recorded',
+                        'Recorded a refundable container deposit for customer ' . (int) $customerId . '.',
+                        'container_deposits',
+                        $depositId,
+                        null,
+                        [
+                            'customer_id' => (int) $customerId,
+                            'ledger_id' => $ledgerId,
+                            'deposit_amount' => $depositAmount,
+                            'refunded_amount' => '0.00',
+                            'deposit_status' => 'Held',
+                        ]
+                    );
                     $pdo->commit();
                     container_management_set_flash('Container deposit recorded.');
                     header('Location: ' . app_base_url('modules/containers/index.php#deposits'));
@@ -564,6 +686,23 @@ if ($requestMethod === 'POST') {
                         'deposit_status' => $newStatus,
                         'deposit_id' => (int) $depositId,
                     ]);
+                    audit_log_record(
+                       $pdo,
+                       'Container Deposit Refunded',
+                       'Refunded ₱' . number_format((float) $refundAmount, 2)
+                           . ' from container deposit ' . (int) $depositId . '.',
+                       'container_deposits',
+                       (int) $depositId,
+                       [
+                           'refunded_amount' => $deposit['refunded_amount'],
+                           'deposit_status' => $deposit['deposit_status'],
+                       ],
+                       [
+                           'refunded_amount' => number_format($newRefundedAmount, 2, '.', ''),
+                           'deposit_status' => $newStatus,
+                           'refund_amount' => number_format((float) $refundAmount, 2, '.', ''),
+                       ]
+                    );
                     $pdo->prepare(
                         "INSERT INTO financial_transactions
                             (transaction_type, reference_table, reference_id, amount,
@@ -626,6 +765,18 @@ if ($requestMethod === 'POST') {
                     $pdo->prepare(
                         'UPDATE container_deposits SET deposit_status = \'Forfeited\' WHERE deposit_id = :deposit_id'
                     )->execute(['deposit_id' => (int) $depositId]);
+                    audit_log_record(
+                        $pdo,
+                        'Container Deposit Forfeited',
+                        'Forfeited the remaining balance of container deposit ' . (int) $depositId . '.',
+                        'container_deposits',
+                        (int) $depositId,
+                        ['deposit_status' => $deposit['deposit_status']],
+                        [
+                            'deposit_status' => 'Forfeited',
+                            'forfeited_amount' => number_format($remainingDeposit, 2, '.', ''),
+                        ]
+                    );
                     $pdo->prepare(
                         "INSERT INTO financial_transactions
                             (transaction_type, reference_table, reference_id, amount,

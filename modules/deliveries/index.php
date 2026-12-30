@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/auth.php';
 require_any_role(['Owner/Admin', 'Station Cashier']);
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/audit-log.php';
 
 $user = current_user();
 $isRider = ($user['role_name'] ?? '') === 'Delivery Rider';
@@ -161,6 +162,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             throw new DomainException('There are no unassigned pending delivery orders in this group.');
                         }
 
+                        $tripNumber = delivery_trip_number($stationTimezone);
                         $tripStatement = $pdo->prepare(
                             "INSERT INTO delivery_trips
                                 (trip_number, rider_id, zone_id, trip_date, trip_status, remarks)
@@ -168,7 +170,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                                 (:trip_number, :rider_id, :zone_id, :trip_date, 'Assigned', :remarks)"
                         );
                         $tripStatement->execute([
-                            'trip_number' => delivery_trip_number($stationTimezone),
+                            'trip_number' => $tripNumber,
                             'rider_id' => (int) $rider['user_id'],
                             'zone_id' => $zoneId,
                             'trip_date' => (new DateTimeImmutable('now', $stationTimezone))->format('Y-m-d H:i:s'),
@@ -189,6 +191,32 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         if ($batchStatement->rowCount() !== count($pendingOrderIds)) {
                             throw new DomainException(
                                 'One or more pending orders were assigned elsewhere. No trip was created; refresh and retry.'
+                            );
+                        }
+                        audit_log_record(
+                            $pdo,
+                            'Delivery Trip Created',
+                            'Created delivery trip ' . $tripNumber . '.',
+                            'delivery_trips',
+                            $tripId,
+                            null,
+                            [
+                                'trip_id' => $tripId,
+                                'rider_id' => (int) $rider['user_id'],
+                                'zone_id' => $zoneId,
+                                'trip_status' => 'Assigned',
+                                'order_ids' => $pendingOrderIds,
+                            ]
+                        );
+                        foreach ($pendingOrderIds as $pendingOrderId) {
+                            audit_log_record(
+                                $pdo,
+                                'Delivery Order Batched',
+                                'Assigned order ' . $pendingOrderId . ' to delivery trip ' . $tripId . '.',
+                                'orders',
+                                $pendingOrderId,
+                                ['trip_id' => null, 'delivery_status' => 'Pending'],
+                                ['trip_id' => $tripId, 'delivery_status' => 'Batched']
                             );
                         }
 
@@ -270,6 +298,32 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     if ($startOrders->rowCount() < 1) {
                         throw new DomainException('This trip has no batched orders to start.');
                     }
+                    $startedOrdersStatement = $pdo->prepare(
+                        "SELECT order_id
+                         FROM orders
+                         WHERE trip_id = :trip_id AND delivery_status = 'In Transit'"
+                    );
+                    $startedOrdersStatement->execute(['trip_id' => (int) $tripId]);
+                    foreach ($startedOrdersStatement->fetchAll(PDO::FETCH_COLUMN) as $startedOrderId) {
+                        audit_log_record(
+                            $pdo,
+                            'Delivery Order Status Changed',
+                            'Started trip ' . (int) $tripId . ' and moved its order in transit.',
+                            'orders',
+                            (int) $startedOrderId,
+                            ['delivery_status' => 'Batched'],
+                            ['delivery_status' => 'In Transit']
+                        );
+                    }
+                    audit_log_record(
+                        $pdo,
+                        'Delivery Trip Status Changed',
+                        'Started delivery trip ' . (int) $tripId . '.',
+                        'delivery_trips',
+                        (int) $tripId,
+                        ['trip_status' => $trip['trip_status']],
+                        ['trip_status' => 'In Transit']
+                    );
                     $pdo->commit();
                     delivery_set_flash('Trip is now in transit.');
                     header('Location: ' . app_base_url('modules/deliveries/index.php?manifest=' . (int) $tripId));
@@ -337,6 +391,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     if ($statusUpdate->rowCount() !== 1) {
                         throw new DomainException('Delivery status changed. Refresh and try again.');
                     }
+                    audit_log_record(
+                        $pdo,
+                        'Delivery Order Status Changed',
+                        'Updated delivery order ' . (int) $orderId . ' to ' . strtolower($newStatus) . '.',
+                        'orders',
+                        (int) $orderId,
+                        ['delivery_status' => $order['delivery_status']],
+                        ['delivery_status' => $newStatus]
+                    );
 
                     $remainingStatement = $pdo->prepare(
                         "SELECT COUNT(*)
@@ -353,6 +416,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                                AND trip_status IN ('Assigned', 'In Transit')"
                         );
                         $completeTrip->execute(['trip_id' => (int) $order['trip_id']]);
+                        audit_log_record(
+                            $pdo,
+                            'Delivery Trip Status Changed',
+                            'Completed delivery trip ' . (int) $order['trip_id'] . '.',
+                            'delivery_trips',
+                            (int) $order['trip_id'],
+                            ['trip_status' => $order['trip_status']],
+                            ['trip_status' => 'Completed']
+                        );
                     } elseif ($order['trip_status'] === 'Assigned') {
                         $startTrip = $pdo->prepare(
                             "UPDATE delivery_trips SET trip_status = 'In Transit' WHERE trip_id = :trip_id"

@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/auth.php';
 require_role('Owner/Admin');
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/audit-log.php';
 
 $errors = [];
 $flashMessage = $_SESSION['consumables_flash'] ?? '';
@@ -154,8 +155,34 @@ if ($requestMethod === 'POST') {
                             'unit' => $consumableForm['unit'],
                             'minimum_stock_level' => $consumableForm['minimum_stock_level'],
                         ]);
+                        $savedConsumableId = (int) $pdo->lastInsertId();
+                        audit_log_record(
+                            $pdo,
+                            'Consumable Created',
+                            'Created consumable record ' . $consumableForm['consumable_name'] . '.',
+                            'consumables_inventory',
+                            $savedConsumableId,
+                            null,
+                            [
+                                'consumable_name' => $consumableForm['consumable_name'],
+                                'unit' => $consumableForm['unit'],
+                                'current_stock' => 0,
+                                'minimum_stock_level' => $consumableForm['minimum_stock_level'],
+                            ]
+                        );
                         $message = 'Consumable added. Record a purchase to add stock.';
                     } else {
+                        $previousStatement = $pdo->prepare(
+                            'SELECT consumable_name, unit, current_stock, minimum_stock_level
+                             FROM consumables_inventory
+                             WHERE consumable_id = :consumable_id
+                             FOR UPDATE'
+                        );
+                        $previousStatement->execute(['consumable_id' => $consumableId]);
+                        $previousConsumable = $previousStatement->fetch(PDO::FETCH_ASSOC);
+                        if ($previousConsumable === false) {
+                            throw new DomainException('The selected consumable no longer exists.');
+                        }
                         $saveStatement = $pdo->prepare(
                             'UPDATE consumables_inventory
                              SET consumable_name = :consumable_name,
@@ -169,6 +196,20 @@ if ($requestMethod === 'POST') {
                             'minimum_stock_level' => $consumableForm['minimum_stock_level'],
                             'consumable_id' => $consumableId,
                         ]);
+                        audit_log_record(
+                            $pdo,
+                            'Consumable Updated',
+                            'Updated consumable information for ' . $consumableForm['consumable_name'] . '.',
+                            'consumables_inventory',
+                            $consumableId,
+                            $previousConsumable,
+                            [
+                                'consumable_name' => $consumableForm['consumable_name'],
+                                'unit' => $consumableForm['unit'],
+                                'current_stock' => $previousConsumable['current_stock'],
+                                'minimum_stock_level' => $consumableForm['minimum_stock_level'],
+                            ]
+                        );
                         $message = 'Consumable details updated.';
                     }
 
@@ -176,6 +217,9 @@ if ($requestMethod === 'POST') {
                     consumables_set_flash($message);
                     header('Location: ' . app_base_url('modules/inventory/index.php#inventory-list'));
                     exit;
+                } catch (DomainException $exception) {
+                    consumables_rollback($pdo);
+                    $errors[] = $exception->getMessage();
                 } catch (PDOException $exception) {
                     consumables_rollback($pdo);
                     error_log('Consumables save failed: ' . $exception->getMessage());
@@ -292,6 +336,26 @@ if ($requestMethod === 'POST') {
                         'quantity' => $purchaseForm['quantity'],
                         'consumable_id' => $consumableId,
                     ]);
+                    $purchaseId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Consumables Restocked',
+                        'Recorded purchase ' . $purchaseId . ' and increased stock of consumable '
+                            . $consumableId . '.',
+                        'consumables_inventory',
+                        (int) $consumableId,
+                        ['current_stock' => $currentStock],
+                        [
+                            'current_stock' => number_format(
+                                (float) $currentStock + (float) $purchaseForm['quantity'],
+                                2,
+                                '.',
+                                ''
+                            ),
+                            'purchase_id' => $purchaseId,
+                            'quantity_added' => $purchaseForm['quantity'],
+                        ]
+                    );
                     $pdo->commit();
                     consumables_set_flash('Purchase recorded and stock increased.');
                     header('Location: ' . app_base_url('modules/inventory/index.php#purchase-history'));
@@ -380,6 +444,26 @@ if ($requestMethod === 'POST') {
                         'actual_usage' => $usageForm['actual_usage'],
                         'remarks' => $usageForm['remarks'] !== '' ? $usageForm['remarks'] : null,
                     ]);
+                    $usageId = (int) $pdo->lastInsertId();
+                    audit_log_record(
+                        $pdo,
+                        'Consumables Usage Recorded',
+                        'Recorded actual usage for consumable ' . $consumableId . '.',
+                        'consumables_inventory',
+                        (int) $consumableId,
+                        ['current_stock' => $currentStock],
+                        [
+                            'current_stock' => number_format(
+                                (float) $currentStock - (float) $usageForm['actual_usage'],
+                                2,
+                                '.',
+                                ''
+                            ),
+                            'usage_id' => $usageId,
+                            'expected_usage' => $usageForm['expected_usage'],
+                            'actual_usage' => $usageForm['actual_usage'],
+                        ]
+                    );
                     $pdo->commit();
                     consumables_set_flash('Daily usage recorded and actual consumption deducted from stock.');
                     header('Location: ' . app_base_url('modules/inventory/index.php#usage-history'));
